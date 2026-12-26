@@ -1,0 +1,8 @@
+# ContainerSentinel v0.3.0
+# Structured runtime security telemetry
+
+json_output: true
+json_include_output_property: true
+
+syslog_output:
+  enabled: true

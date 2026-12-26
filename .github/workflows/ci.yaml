@@ -1,0 +1,92 @@
+name: ContainerSentinel CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'release/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  source-validation:
+    name: Source and security validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate Python syntax
+        run: python3 -m compileall -q app scripts tests
+
+      - name: Validate shell syntax
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            bash -n "$file"
+            echo "[PASS] $file"
+          done < <(find scripts config tests -type f -name '*.sh' -print0)
+
+      - name: Validate Compose security policy
+        run: bash tests/security/validate-compose-policy.sh
+
+      - name: Install verified Trivy
+        run: bash scripts/ci/install-trivy.sh
+
+      - name: Scan source for security findings
+        run: |
+          bash scripts/security/scan-source.sh \
+            "$RUNNER_TEMP/cs-source-scan"
+
+  integration:
+    name: Image build, integration tests and vulnerability gate
+    needs: source-validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and test isolated workloads
+        id: integration
+        run: bash scripts/ci/run-integration.sh
+
+      - name: Install verified Trivy
+        run: bash scripts/ci/install-trivy.sh
+
+      - name: Assess images and enforce vulnerability policy
+        env:
+          API_IMAGE: ${{ steps.integration.outputs.api_image }}
+        run: |
+          set -euo pipefail
+
+          test -n "$API_IMAGE"
+
+          DB_IMAGE=$(docker compose config --format json |
+            python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["db"]["image"])')
+
+          REPORTS="$RUNNER_TEMP/cs-image-scan"
+
+          bash scripts/security/scan-images.sh \
+            "$REPORTS" "$API_IMAGE" "$DB_IMAGE"
+
+          python3 scripts/security/check-vulnerability-gate.py \
+            "$REPORTS" \
+            config/security/vulnerability-exceptions.json \
+            "$API_IMAGE" "$DB_IMAGE"

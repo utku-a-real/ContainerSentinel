@@ -1,0 +1,138 @@
+name: containersentinel
+
+services:
+  api:
+    build:
+      context: ./app
+
+    image: ${CS_API_IMAGE:-containersentinel-api:0.1.0-v050}
+    restart: unless-stopped
+
+    cpus: 1.0
+    mem_limit: 512m
+    pids_limit: 64
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - "no-new-privileges=true"
+
+    ports:
+      - "127.0.0.1:${CS_API_PORT:-8000}:8000"
+
+    volumes:
+      - type: bind
+        source: ${CS_IDENTITY_FILE:-/etc/containersentinel/auth/identities.json}
+        target: /app/identities.json
+        read_only: true
+        bind:
+          create_host_path: false
+
+    environment:
+      DB_HOST: db
+      DB_NAME: sentinel
+      DB_USER: sentinel_app
+
+    secrets:
+      - db_app_password
+
+    read_only: true
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    networks:
+      - frontend
+      - backend
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=6)"
+      interval: 15s
+      timeout: 8s
+      retries: 3
+      start_period: 15s
+
+    logging:
+     driver: json-file
+     options:
+       max-size: "10m"
+       max-file: "5"
+
+
+  db:
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    restart: unless-stopped
+
+    cpus: 2.0
+    mem_limit: 1g
+    pids_limit: 128
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+
+    security_opt:
+      - "no-new-privileges=true"
+
+    secrets:
+      - db_app_password
+      - db_admin_password
+
+    environment:
+      POSTGRES_DB: sentinel
+      POSTGRES_USER: sentinel_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+
+    read_only: true
+    tmpfs:
+      - "/run/postgresql:rw,nosuid,nodev,noexec,size=16m,mode=3775,uid=999,gid=999"
+
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./config/postgres/10-role.sh:/docker-entrypoint-initdb.d/10-role.sh:ro
+      - ./config/postgres/10-role.sql:/docker-entrypoint-initdb.d/10-role.sql.inc:ro
+      - ./config/postgres/schema.sql:/docker-entrypoint-initdb.d/20-schema.sql:ro
+
+    networks:
+      - backend
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+    logging:
+     driver: json-file
+     options:
+       max-size: "10m"
+       max-file: "5"
+
+
+
+networks:
+  frontend:
+    driver: bridge
+
+  backend:
+    driver: bridge
+    internal: true
+
+volumes:
+  pgdata:
+
+secrets:
+  db_app_password:
+    file: ${CS_DB_APP_SECRET:-/etc/containersentinel/secrets/db_app_password}
+  db_admin_password:
+    file: ${CS_DB_ADMIN_SECRET:-/etc/containersentinel/secrets/db_admin_password}

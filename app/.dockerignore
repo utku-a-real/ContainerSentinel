@@ -1,0 +1,10 @@
+# Default deny
+**
+
+# Explicitly permitted build inputs
+!requirements.lock
+!main.py
+!database.py
+!models.py
+!auth.py
+!events.py

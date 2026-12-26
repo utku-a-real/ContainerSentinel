@@ -1,0 +1,18 @@
+# ContainerSentinel v0.3.0
+# Sensor performance and reliability assessment
+
+metrics:
+  enabled: true
+  interval: 30s
+  output_rule: true
+  output_file: ""
+  rules_counters_enabled: true
+  resource_utilization_enabled: true
+  state_counters_enabled: true
+  kernel_event_counters_enabled: true
+  kernel_event_counters_per_cpu_enabled: false
+  libbpf_stats_enabled: false
+  plugins_metrics_enabled: true
+  jemalloc_stats_enabled: false
+  convert_memory_to_mb: true
+  include_empty_values: true

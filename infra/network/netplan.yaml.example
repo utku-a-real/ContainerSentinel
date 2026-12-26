@@ -1,0 +1,21 @@
+# ContainerSentinel v0.1.0
+# Reference network configuration for QEMU/KVM.
+# Adapt interface names, addresses and gateway
+# before deploying to another environment.
+
+network:
+  version: 2
+  ethernets:
+    enp1s0:
+      addresses:
+        - 192.168.122.34/24
+      dhcp6: true
+      nameservers:
+        addresses:
+          - 192.168.122.1
+          - 1.1.1.1
+          - 8.8.8.8
+        search: []
+      routes:
+        - to: default
+          via: 192.168.122.1

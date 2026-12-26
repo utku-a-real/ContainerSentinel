@@ -1,0 +1,9 @@
+# ContainerSentinel v0.1.0
+# Laboratory-specific persistent mounts.
+#
+# Adapt device paths before deployment.
+# Merge into the existing /etc/fstab.
+# Do not replace the system fstab.
+
+/dev/mapper/ubuntu--vg-container--data /srv/container-data ext4 defaults 0 2
+/dev/mapper/ubuntu--vg-evidence /srv/evidence ext4 defaults,nodev,nosuid,noexec 0 2

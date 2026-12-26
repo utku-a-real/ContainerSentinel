@@ -1,0 +1,29 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Forensic evidence and sensitive data
+/evidence/
+/runtime-data/
+/backups/
+*.pcap
+*.pcapng
+*.core
+*.dump
+*.log
+
+# Temporary and editor files
+*.swp
+*.swo
+*.bak
+*.tmp
+*~

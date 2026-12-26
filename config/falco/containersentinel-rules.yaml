@@ -1,0 +1,237 @@
+# ContainerSentinel v0.3.0
+# Runtime Detection Ruleset
+
+# Shared Macros 
+
+- macro: cs_workload
+  condition: >
+    container
+    and container.label[com.docker.compose.project] = containersentinel
+
+- macro: cs_api
+  condition: >
+    cs_workload
+    and container.label[com.docker.compose.service] = api
+
+- macro: cs_db
+  condition: >
+    cs_workload
+    and container.label[com.docker.compose.service] = db
+
+- macro: cs_runc_expected_runtime
+  condition: >
+    proc.exepath = /runc
+    and proc.pname = runc
+    and proc.name = "6"
+    and user.uid = 0
+
+- macro: cs_db_expected_healthcheck
+  condition: >
+    cs_db
+    and proc.name = sh
+    and proc.args = "-c pg_isready -h 127.0.0.1 -U ${POSTGRES_USER} -d ${POSTGRES_DB}"
+
+- macro: cs_api_expected_uid
+  condition: user.uid = 10001
+
+- macro: cs_sensitive_path
+  condition: >
+    (fd.name in (cs_sensitive_files)
+    or fd.name pmatch (cs_sensitive_directories))
+
+- macro: cs_protected_application_path
+  condition: fd.name pmatch (cs_protected_application_paths)
+
+- macro: cs_outbound_tcp
+  condition: >
+    evt.type = connect
+    and fd.typechar in (4, 6)
+    and fd.l4proto = tcp
+    and (evt.rawres >= 0 or evt.res = EINPROGRESS)
+
+- macro: cs_api_expected_destination
+  condition: >
+    ((fd.sip = "127.0.0.1" and fd.sport = 8000)
+    or
+    (fd.sip = "172.18.0.3" and fd.sport = 5432))
+
+# Process Execution Baseline Lists
+
+- list: cs_api_expected_processes
+  items:
+    - python
+    - python3
+    - python3.13
+    - uvicorn
+
+- list: cs_db_expected_processes
+  items:
+    - postgres
+    - pg_isready
+
+- list: cs_sensitive_files
+  items:
+    - /etc/shadow
+    - /etc/gshadow
+    - /etc/sudoers
+    - /tmp/cs-sensitive-test # Test File
+
+- list: cs_sensitive_directories
+  items:
+    - /etc/sudoers.d/
+    - /etc/pam.d/
+    - /tmp/cs-sensitive-test/ # Test Directory
+
+- list: cs_protected_application_paths
+  items:
+    - /app
+
+
+# CS-R001
+
+- rule: CS-R001 Unexpected API Process Execution
+  desc: > 
+    Detect process execution outside of the expected ContainerSentinel API Workload baseline
+  condition: >
+    spawned_process
+    and cs_api
+    and not proc.name in (cs_api_expected_processes)
+    and not cs_runc_expected_runtime
+  output: >
+    Unexpected API process execution
+    (container=%container.name
+    container_id=%container.id
+    process=%proc.name
+    executable=%proc.exepath
+    parent=%proc.pname
+    pid=%proc.pid
+    uid=%user.uid
+    event=%evt.type)
+  priority: WARNING
+  tags: [containersentinel, runtime, process, cs_r001]
+
+
+# CS-R002
+
+- rule: CS-R002 Unexpected Database Process Execution
+  desc: >
+    Detect process execution outside of expected ContainerSentinel DB Workload baseline
+  condition: >
+    spawned_process
+    and cs_db
+    and not proc.name in (cs_db_expected_processes)
+    and not cs_db_expected_healthcheck
+    and not cs_runc_expected_runtime
+  output: >
+    Unexpected database process execution
+    (container=%container.name
+    container_id=%container.id
+    process=%proc.name
+    executable=%proc.exepath
+    parent=%proc.pname
+    pid=%proc.pid
+    uid=%user.uid
+    command=%proc.cmdline
+    args=%proc.args
+    event=%evt.type)
+  priority: WARNING
+  tags: [containersentinel, runtime, database, cs_r002]
+
+
+# CS-R003
+
+- rule: CS-R003 Unexpected API Execution Identity
+  desc: >
+    Detect process execution outside the expected ContainerSentinel API User Identity
+  condition: >
+    spawned_process
+    and cs_api
+    and not cs_api_expected_uid
+    and not cs_runc_expected_runtime
+  output: >
+    Unexpected API execution identity
+    (container=%container.name
+    container_id=%container.id
+    process=%proc.name
+    executable=%proc.exepath
+    parent=%proc.pname
+    pid=%proc.pid
+    uid=%user.uid
+    event=%evt.type)
+  priority: ERROR
+  tags: [containersentinel, runtime, privilege, cs_r003]
+
+# CS-R004
+
+- rule: CS-R004 Unexpected Sensitive File Read
+  desc: >
+    Detect successful opening of protected files for reading inside the ContainerSentinel API
+  condition: >
+    open_read
+    and cs_api
+    and cs_sensitive_path
+  output: >
+    Unexpected sensitive file access
+    (container=%container.name
+    container_id=%container.id
+    process=%proc.name
+    executable=%proc.exepath
+    file=%fd.name
+    fd=%fd.num
+    uid=%user.uid
+    pid=%proc.pid
+    event=%evt.type)
+  priority: WARNING
+  tags: [containersentinel, runtime, filesystem, cs_r004]
+
+
+
+# CS-R005
+
+- rule: CS-R005 Unexpected Application File Modification
+  desc: >
+    Detect successful opening of protected application files with write access inside ContainerSentinel API
+  condition: >
+    open_write
+    and cs_api
+    and cs_protected_application_path
+  output: >
+    Unexpected application file modification
+    (container=%container.name
+    container_id=%container.id
+    process=%proc.name
+    executable=%proc.exepath
+    file=%fd.name
+    fd=%fd.num
+    uid=%user.uid
+    pid=%proc.pid
+    event=%evt.type)
+  priority: ERROR
+  tags: [containersentinel, runtime, filesystem, integrity, cs_r005]
+
+
+
+# CS-R006
+
+- rule: CS-R006 Unexpected API Network Connection
+  desc: >
+    Detect outbound TCP connection activity outside the expected ContainerSentinel API Destinations
+  condition: >
+    cs_outbound_tcp
+    and cs_api
+    and not cs_api_expected_destination
+  output: >
+    Unexpected API network connection
+    (container=%container.name
+    container_id=%container.id
+    process=%proc.name
+    executable=%proc.exepath
+    connection=%fd.name
+    destination=%fd.sip
+    destination_port=%fd.sport
+    protocol=%fd.l4proto
+    uid=%user.uid
+    pid=%proc.pid
+    result=%evt.res)
+  priority: WARNING
+  tags: [containersentinel, runtime, network, cs_r006]
