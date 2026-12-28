@@ -2,15 +2,15 @@
 
 A self-hosted container security engineering laboratory demonstrating the complete lifecycle of securing a containerized application: infrastructure design, threat assessment, runtime detection, digital forensics, hardening, secure software delivery and controlled deployment.
 
-**Status:** v1.0.0 — Validated laboratory deployment · **Stack:** Docker Compose, FastAPI, PostgreSQL, Falco, Trivy, GitHub Actions
+**Status:** v1.1.0 — Kubernetes orchestration and workload security · **Stack:** Docker, Docker Compose, Kubernetes, kind, FastAPI, PostgreSQL, Falco, Trivy, GitHub Actions
 
 ## AI Assistance & Attribution
 
-**ContainerSentinel** was built primarily as a hands-on learning laboratory for container security. AI tools (such as ChatGPT) were used strictly as a supplementary study and drafting aid:
+**ContainerSentinel** was built as a hands-on learning laboratory for container security engineering.
 
-- **Permitted uses:** Conceptual walkthroughs (e.g., container isolation, eBPF/Falco rule syntax, CI/CD policy checks), troubleshooting hypotheses, grammar/structure edits, and documentation formatting.
-- **Human ownership & validation:** All environment provisioning, `nftables`/filesystem mount hardening, Docker Compose orchestration, exploit/attack simulations, Falco telemetry review, Trivy scan triage, DFIR evidence collection, and final pass/fail decisions were executed and verified manually by me.
-- **Excluded / unverified claims:** AI outputs were mostly never treated as ground-truth security attestations or compliance sign-offs; all claims were verified against official documentation, and every suggested rule, config, or workflow was tested in the isolated lab before acceptance.
+- **AI assistance:** Conceptual explanations, engineering planning, configuration and script drafting, troubleshooting, validation methodology and documentation.
+- **Human ownership:** Laboratory provisioning, implementation, command execution, experimental testing, evidence review and engineering decisions were performed by me.
+- **Validation:** AI-generated suggestions were not accepted as independent security attestations. Implemented controls and reported results are evaluated against observed laboratory evidence and documented limitations.
 
 ## Highlights
 
@@ -20,6 +20,9 @@ A self-hosted container security engineering laboratory demonstrating the comple
 - **Container DFIR:** Built a Python evidence acquisition toolkit, independently verified **106/106 RC evidence artifacts**, and recovered a known application event. See the [sanitized incident report](reports/incidents/CS-IR-001.md).
 - **Security hardening:** Implemented or explicitly dispositioned 17 applicable v0.5 hardening objectives; infrastructure, API, DB and policy controls were revalidated for v1.0. See the [security posture](docs/security/security-posture.md).
 
+**Extras:**
+- **Kubernetes orchestration:** Deployed the existing v1.0.0 application on a single-node kind cluster using a two-replica Deployment, PostgreSQL StatefulSet, internal Services, ConfigMaps, independently provisioned Secrets and persistent storage. Validated scaling, self-healing, Service load balancing, rolling restart and database persistence.
+- **Kubernetes workload security:** Verified non-root execution, dropped Linux capabilities, RuntimeDefault seccomp, read-only root filesystems, resource limits, restricted secret permissions and disabled automatic ServiceAccount token mounting. Added advisory Kubernetes manifest scanning without removing existing blocking security gates.
 ## Scope
 
 **Goal:** Demonstrate how containerized infrastructure can be securely designed, assessed, monitored, investigated, hardened and delivered through an evidence-backed security engineering lifecycle.
@@ -35,27 +38,48 @@ A representative FastAPI and PostgreSQL reporting service provides the workload 
 ![ContainerSentinel architecture](docs/diagrams/drawio_ContainerSentinel_Diagram.png)
 
 The canonical laboratory runs on a dedicated Linux VM. Its API is published to loopback; PostgreSQL is reachable through the internal backend network and is not published to the host. Runtime credentials are file-backed, database data is retained on a named volume, Falco provides host-side runtime telemetry, and the forensic collector writes to restricted evidence storage. CI uses independent disposable workloads and credentials rather than the canonical laboratory.
+### Kubernetes deployment
+
+An additional single-node kind cluster hosts an independently configured deployment of the existing application images.
+
+- FastAPI Deployment with two replicas and a ClusterIP Service.
+- PostgreSQL StatefulSet with one replica, internal ClusterIP and headless Services.
+- Dedicated namespace, ConfigMaps and independently provisioned Secrets.
+- A 2 GiB PersistentVolumeClaim backed by local-path storage.
+- Readiness and liveness probes, resource requests and limits, and explicit security contexts.
+- Loopback-only access through kubectl port-forwarding during testing.
+
+The Kubernetes deployment operates independently of the canonical Docker Compose laboratory.
+
+See the [Kubernetes deployment guide](docs/KUBERNETES-DEPLOYMENT.md).
 
 ## Results
 
-| Area | Finding | Action | State |
-|---|---|---|---|
-| Resource and runtime isolation | Missing quotas and excess runtime privileges | CPU, memory and PID limits; reduced capabilities, non-root API, NoNewPrivs and read-only root filesystems | Validated |
-| Network and administration | Enforcement and administrative access gaps | Network isolation, loopback-only publishing, firewall and administrative access checks | Validated |
-| Application access and data integrity | Authentication, ownership, input and query-bounding gaps | Server-enforced identity/RBAC, ownership, API/SQL validation and bounded pagination | Validated |
-| Secrets and DB privileges | Credential exposure and excessive permissions | Scoped file-backed credentials and least-privilege application role | Validated |
-| Runtime detection | Deployment-specific rule scope and stale network baseline | Six custom rules, corrected DB destination, improved container-ID attribution; five live RC detections and filesystem prevention retested | Validated (scoped) |
-| Digital forensics | Collection and evidence integrity needed verification | Structured acquisition, restricted access, SHA-256 manifests and known log-event recovery | Validated (scoped) |
-| Software supply chain | Mutable inputs and incomplete dependency/build records | Digest pinning, hash-locked dependencies, SBOMs and local provenance | Validated (unsigned provenance) |
-| CI/CD policy | Manual validation lacked repeatable release gates | Automated build/integration, source scans, Compose policy and image gate; noncompliant privileged model rejected | Validated |
-| Vulnerability management | Blocking findings and contextual exceptions | Fresh scans, exact-artifact policy gates and time-bounded risk treatment; final local image gate passed | Validated gate; residual risk remains |
-| Recovery and release | Restore and rollout needed repeatable evidence | Isolated logical recovery and ACL regression; verified pre-upgrade backup, exact-image promotion and retained live DB count | Validated (local lab) |
+| Area                                  | Finding                                                   | Action                                                                                                                                    | State                                 |
+| ------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Resource and runtime isolation        | Missing quotas and excess runtime privileges              | CPU, memory and PID limits; reduced capabilities, non-root API, NoNewPrivs and read-only root filesystems                                 | Validated                             |
+| Network and administration            | Enforcement and administrative access gaps                | Network isolation, loopback-only publishing, firewall and administrative access checks                                                    | Validated                             |
+| Application access and data integrity | Authentication, ownership, input and query-bounding gaps  | Server-enforced identity/RBAC, ownership, API/SQL validation and bounded pagination                                                       | Validated                             |
+| Secrets and DB privileges             | Credential exposure and excessive permissions             | Scoped file-backed credentials and least-privilege application role                                                                       | Validated                             |
+| Runtime detection                     | Deployment-specific rule scope and stale network baseline | Six custom rules, corrected DB destination, improved container-ID attribution; five live RC detections and filesystem prevention retested | Validated (scoped)                    |
+| Digital forensics                     | Collection and evidence integrity needed verification     | Structured acquisition, restricted access, SHA-256 manifests and known log-event recovery                                                 | Validated (scoped)                    |
+| Software supply chain                 | Mutable inputs and incomplete dependency/build records    | Digest pinning, hash-locked dependencies, SBOMs and local provenance                                                                      | Validated (unsigned provenance)       |
+| CI/CD policy                          | Manual validation lacked repeatable release gates         | Automated build/integration, source scans, Compose policy and image gate; noncompliant privileged model rejected                          | Validated                             |
+| Vulnerability management              | Blocking findings and contextual exceptions               | Fresh scans, exact-artifact policy gates and time-bounded risk treatment; final local image gate passed                                   | Validated gate; residual risk remains |
+| Recovery and release                  | Restore and rollout needed repeatable evidence            | Isolated logical recovery and ACL regression; verified pre-upgrade backup, exact-image promotion and retained live DB count               | Validated (local lab)                 |
+| Kubernetes orchestration              | Workload reconciliation and replica management            | Horizontal scaling, Pod replacement, Service load balancing and rolling restart                                                           | Validated (single-node)               |
+| Kubernetes persistence                | Database survival across Pod recreation                   | StatefulSet and persistent storage; matching fingerprints for 31 database records                                                         | Validated                             |
+| Kubernetes workload security          | Runtime privileges and manifest configuration             | Security contexts, resource controls, scoped Secrets and advisory Trivy audit                                                             | Validated (scoped)                    |
 
 **Validation checkpoint — December 26, 2026:** 8/8 candidate baseline stages passed; all API/database suites completed, including 53 pagination and 10 database-privilege checks; 10/10 pre-upgrade backup manifest entries and 106/106 RC forensic artifacts verified. The release candidate's fresh scan had zero unapproved blockers (33 DB exceptions matched); the separately built final version image passed local assessment and live acceptance checks. Results are scoped to the tested artifact, platform, settings and evidence period, not blanket security guarantees. See the [security posture](docs/security/security-posture.md) for control details and limitations.
 
+**Kubernetes validation checkpoint — December 28, 2026:** 133/133 API regression checks passed. API replicas were scaled from two to three and restored to two. Deleted Pods were automatically replaced, 60/60 Service requests succeeded across three replicas, and a rolling restart completed successfully. Database Pod recreation preserved all 31 records with matching integrity fingerprints.
+
+Runtime security controls were verified directly inside the containers. Trivy audited all ten Kubernetes manifests, reporting two HIGH false-positive secret-reference findings and two LOW findings associated with PostgreSQL UID/GID 999. Kubernetes findings are retained for advisory review rather than automatic release blocking.
+
 **State terminology:** Validated = demonstrated in a scoped test; configured or observed controls are not assumed effective without test evidence. A passed vulnerability gate does not mean the images are vulnerability-free.
 
-## Quick start
+## Quick start - Docker Compose 
 
 **Requires:** A prepared, isolated Ubuntu Server VM with Docker Engine/Compose, Python 3, Trivy, SSH, dedicated runtime/evidence storage and the host controls in the [deployment guide](docs/DEPLOYMENT.md). The tested lab used 4 vCPUs, 8 GiB RAM and 80 GiB storage; these are tested allocations, not minimum requirements. Falco and its authorized runtime configuration are required for detection/DFIR exercises.
 
@@ -101,6 +125,14 @@ curl -fsS http://127.0.0.1:8000/health
 curl -fsS http://127.0.0.1:8000/ready
 ```
 
+## Quick start — Kubernetes
+
+The Kubernetes extension requires a prepared Docker-backed kind cluster, kubectl, locally available approved workload images and independently provisioned laboratory credentials.
+
+Follow the [Kubernetes deployment guide](docs/KUBERNETES-DEPLOYMENT.md) for image import, namespace preparation, configuration, secret provisioning, deployment, validation and orchestration experiments.
+
+The Kubernetes environment is intended for isolated learning and validation, not production deployment.
+
 ## Repository layout
 
 ```text
@@ -110,6 +142,7 @@ config/falco/          Custom rules and sensor configuration
 config/postgres/       DB initialization, schema and migrations
 config/security/       Vulnerability exception policy data
 infra/                 Host and infrastructure configuration
+infra/kubernetes/      Kubernetes workload and configuration manifests
 scripts/auth/          Laboratory identity provisioning
 scripts/ci/            Disposable integration and scanner tooling
 scripts/security/      Source/image assessment and release gates
@@ -123,22 +156,29 @@ compose.yaml           Workload, credentials, networks and storage configuration
 
 ## Documentation
 
-**Engineering milestones:** v0.1 infrastructure foundation → v0.2 security assessment → v0.3 runtime detection → v0.4 container DFIR → v0.5 security hardening → v1.0 secure software delivery and final operational validation.
+**Engineering milestones:** v0.1 infrastructure foundation → v0.2 security assessment → v0.3 runtime detection → v0.4 container DFIR → v0.5 security hardening → v1.0 secure software delivery and final operational validation → v1.1 Kubernetes orchestration and workload security.
 
 - [Deployment guide](docs/DEPLOYMENT.md): Lab prerequisites, configuration, validation, upgrade and rollback.
 - [Threat model and residual risks](docs/security/threat-model.md): Trust boundaries, threats and risk treatment.
 - [Security posture](docs/security/security-posture.md): Implemented controls, scoped verification and limitations.
 - [CS-IR-001](reports/incidents/CS-IR-001.md): Sanitized report of an authorized synthetic incident.
 - [Incident response playbook](docs/playbooks/unexpected-container-execution.md): Investigation and response procedure.
+- [Kubernetes deployment guide](docs/KUBERNETES-DEPLOYMENT.md): Cluster preparation, workload deployment, orchestration experiments, security validation and limitations.
 
 Detailed engineering journals and raw forensic evidence are retained privately.
 
 ## Limitations and next steps
 
+**For Docker Compose:**
 - Vulnerability findings remain. The December 26, 2026 RC gate matched 33 time-bounded DB exceptions (32 risk accepted, one not affected) with expiry on January 7, 2027 UTC, exclusive. Reassess before expiry or on image, platform, package, exposure or upstream-fix changes; do not extend approvals automatically.
 - Falco's custom rules target the canonical Compose project and its manually reconciled DB IP. Adapt the deployment baseline before measuring detection coverage on a different project or network. CS-R005 successful-write detection is distinct from denied-attempt prevention; the live read-only test demonstrated prevention, not an independent denied-attempt alert.
 - Local logical recovery and controlled rollout were validated. Full host-loss recovery, point-in-time recovery, independent off-host evidence storage and centralized log retention were not demonstrated. An earlier historical evidence integrity discrepancy remains unresolved; the new cases were independently checksum-verified.
 - Build provenance is local and unsigned; the dependency lock and tests are scoped to the tested Linux AMD64/Python 3.13 environment. Wider platform coverage, automated dependency refresh, signed attestations, credential rotation and more comprehensive adversarial gate testing remain improvement areas.
+
+**For Kubernetes:**
+- Kubernetes validation is limited to a single-node kind cluster. Replica redundancy does not provide node-level high availability, and local-path storage does not provide protection against node or host loss.
+- Kubernetes-specific Falco detection coverage, NetworkPolicy enforcement and encryption of Secrets at rest have not been validated.
+- Kubernetes manifest scanning is advisory. Findings require manual review; existing source-secret, non-Kubernetes misconfiguration and image vulnerability gates remain blocking where applicable.
 
 ## Safety
 
