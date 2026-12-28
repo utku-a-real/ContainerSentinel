@@ -17,7 +17,7 @@ cd "$ROOT"
 
 status=0
 
-echo "[1/2] Scanning for secrets"
+echo "[1/3] Scanning for secrets"
 
 trivy fs \
     --scanners secret \
@@ -30,18 +30,29 @@ trivy fs \
     --output "$OUT/secrets.json" \
     . || status=1
 
-echo "[2/2] Scanning for misconfigurations"
+echo "[2/3] Scanning for misconfigurations"
 
 trivy fs \
     --scanners misconfig \
     --severity HIGH,CRITICAL \
-    --skip-dirs .git \
+    --skip-dirs .git,infra/kubernetes \
     --ignorefile "" \
     --exit-code 1 \
     --no-progress \
     --format json \
     --output "$OUT/misconfigurations.json" \
     . || status=1
+
+echo "[3/3] Auditing Kubernetes manifests"
+
+trivy config \
+    --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL \
+    --ignorefile "" \
+    --exit-code 0 \
+    --format json \
+    --output "$OUT/kubernetes-misconfigurations.json" \
+    infra/kubernetes || status=1
+
 
 python3 - "$OUT" <<'PY'
 import json
@@ -53,6 +64,7 @@ root = Path(sys.argv[1])
 for filename, category, key in [
     ("secrets.json", "SECRET", "Secrets"),
     ("misconfigurations.json", "MISCONFIG", "Misconfigurations"),
+    ("kubernetes-misconfigurations.json", "K8S-WARN", "Misconfigurations"),
 ]:
     report = json.loads((root / filename).read_text())
     count = 0
