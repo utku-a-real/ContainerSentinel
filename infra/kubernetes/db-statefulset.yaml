@@ -1,0 +1,125 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+  namespace: containersentinel
+spec:
+  serviceName: db-headless
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: containersentinel-db
+
+  template:
+    metadata:
+      labels:
+        app: containersentinel-db
+
+    spec:
+      automountServiceAccountToken: false
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: postgres
+          image: containersentinel-db:k8s-v1.0.0
+          imagePullPolicy: Never
+
+          ports:
+            - name: postgres
+              containerPort: 5432
+
+          envFrom:
+            - configMapRef:
+                name: db-config
+
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+
+            - name: db-secrets
+              mountPath: /run/secrets
+              readOnly: true
+
+            - name: initialization
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+
+            - name: postgres-runtime
+              mountPath: /run/postgresql
+
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -ec
+                - 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+            periodSeconds: 5
+            failureThreshold: 24
+
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -ec
+                - 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+            periodSeconds: 10
+            timeoutSeconds: 5
+
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: db-data
+
+        - name: db-secrets
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: db-admin-password
+              - secret:
+                  name: db-app-password
+
+        - name: initialization
+          configMap:
+            name: db-init
+            defaultMode: 0444
+            items:
+              - key: 10-role.sh
+                path: 10-role.sh
+                mode: 0555
+              - key: 10-role.sql.inc
+                path: 10-role.sql.inc
+              - key: 20-schema.sql
+                path: 20-schema.sql
+
+        - name: postgres-runtime
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi

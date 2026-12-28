@@ -1,0 +1,50 @@
+apiVersion: v1
+data:
+  10-role.sh: |
+    #!/bin/bash
+    set -euo pipefail
+
+    app_password="$(cat /run/secrets/db_app_password && printf .)"
+    app_password="${app_password%.}"
+
+    if [ -z "$app_password" ]; then
+        echo "Application database credential is empty" >&2
+        exit 1
+    fi
+
+    PGHOST= PGHOSTADDR= APP_DB_PASSWORD="$app_password" psql \
+        --no-password \
+        --no-psqlrc \
+        --username "$POSTGRES_USER" \
+        --dbname "$POSTGRES_DB" \
+        --set=ON_ERROR_STOP=1 \
+        --file /docker-entrypoint-initdb.d/10-role.sql.inc
+  10-role.sql.inc: |
+    \getenv app_password APP_DB_PASSWORD
+
+    CREATE ROLE sentinel_app
+        WITH LOGIN
+        NOSUPERUSER
+        NOCREATEDB
+        NOCREATEROLE
+        NOREPLICATION
+        NOBYPASSRLS
+        PASSWORD :'app_password';
+
+    \unset app_password
+  20-schema.sql: "BEGIN;\n\nCREATE SCHEMA IF NOT EXISTS reporting;\n\nCREATE TABLE
+    IF NOT EXISTS reporting.reports (\n    id VARCHAR(64) PRIMARY KEY,\n    title
+    VARCHAR(200) NOT NULL\n        CONSTRAINT reports_title_not_blank\n\tCHECK (title
+    ~ '[^[:space:]]'),\n    owner VARCHAR(100) NOT NULL\n        CONSTRAINT reports_owner_not_empty\n\tCHECK
+    (char_length(owner) > 0),\n    classification VARCHAR(20) NOT NULL\n        CHECK
+    (classification IN (\n            'public',\n            'internal',\n            'confidential'\n
+    \       )),\n    rows INTEGER NOT NULL CHECK (rows >= 0),\n    created_at TIMESTAMPTZ
+    NOT NULL DEFAULT NOW()\n);\n\nGRANT CONNECT ON DATABASE sentinel TO sentinel_app;\n\nGRANT
+    USAGE ON SCHEMA reporting TO sentinel_app;\n\nGRANT SELECT, INSERT\nON TABLE reporting.reports\nTO
+    sentinel_app;\n\nREVOKE CONNECT, TEMPORARY\nON DATABASE sentinel FROM PUBLIC;\n\nREVOKE
+    TEMPORARY\nON DATABASE sentinel FROM sentinel_app;\n\nREVOKE USAGE, CREATE\nON
+    SCHEMA public FROM PUBLIC, sentinel_app;\n\nCOMMIT;\n"
+kind: ConfigMap
+metadata:
+  name: db-init
+  namespace: containersentinel
