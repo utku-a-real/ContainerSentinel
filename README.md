@@ -88,10 +88,10 @@ Use the deployment guide to prepare the host, provision the API identity registr
 ```bash
 git clone https://github.com/utku-a-real/ContainerSentinel.git
 cd ContainerSentinel
-git checkout v1.0.0
+git checkout v1.1.1
 ```
 
-On the prepared canonical lab, create the persistent deployment environment file described in the guide. Select `CS_API_IMAGE=containersentinel-api:v1.0.0` and `CS_API_PORT=8000` instead of relying on the legacy image default. Do not overwrite an existing deployment configuration or remove an existing database volume.
+On the prepared canonical lab, create the persistent deployment environment file described in the guide. Select `CS_API_IMAGE=containersentinel-api:v1.0.0` and `CS_API_PORT=8000` to ensure consistent deployment settings. Do not overwrite an existing deployment configuration or remove an existing database volume.
 
 ```bash
 # After host preparation, credential provisioning and environment setup:

@@ -5,7 +5,7 @@ services:
     build:
       context: ./app
 
-    image: ${CS_API_IMAGE:-containersentinel-api:0.1.0-v050}
+    image: ${CS_API_IMAGE:-containersentinel-api:v1.0.0}
     restart: unless-stopped
 
     cpus: 1.0
