@@ -376,7 +376,7 @@ Keep the generated case in restricted evidence storage, inspect reported collect
 
 ## 7. Operational commands and precautions
 
-Use the scoped Compose command and persistent environment file rather than relying on legacy defaults.
+Use the scoped Compose command and persistent environment file to ensure consistent deployment settings.
 
 | Command | Purpose |
 |---|---|
